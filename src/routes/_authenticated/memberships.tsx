@@ -13,7 +13,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/page-header";
 import { toast } from "sonner";
 import { currency, fmtDate } from "@/lib/format";
-import { Plus } from "lucide-react";
+import { Plus, Pencil, Trash2 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/memberships")({
   head: () => ({ meta: [{ title: "Memberships — VOLT" }] }),
@@ -24,6 +24,7 @@ function Memberships() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", description: "", duration_days: 30, price: 0 });
+  const [editId, setEditId] = useState<string | null>(null);
 
   const { data: plans = [] } = useQuery({
     queryKey: ["plans"],
@@ -49,6 +50,34 @@ function Memberships() {
       await supabase.from("membership_plans").update({ active: !active }).eq("id", id);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["plans"] }),
+  });
+
+  const savePlan = useMutation({
+    mutationFn: async () => {
+      if (editId) {
+        const { error } = await supabase.from("membership_plans").update(form).eq("id", editId);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("membership_plans").insert({ ...form, active: true });
+        if (error) throw error;
+      }
+    },
+    onSuccess: () => {
+      toast.success(editId ? "Plan updated" : "Plan created");
+      setOpen(false); setEditId(null);
+      setForm({ name: "", description: "", duration_days: 30, price: 0 });
+      qc.invalidateQueries({ queryKey: ["plans"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const deletePlan = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("membership_plans").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success("Plan deleted"); qc.invalidateQueries({ queryKey: ["plans"] }); },
+    onError: (e: Error) => toast.error(e.message + " (in use by existing memberships?)"),
   });
 
   return (
@@ -87,10 +116,10 @@ function Memberships() {
         </TabsContent>
         <TabsContent value="plans">
           <div className="flex justify-end mt-4">
-            <Dialog open={open} onOpenChange={setOpen}>
-              <DialogTrigger asChild><Button className="volt-glow"><Plus className="w-4 h-4 mr-1" /> New Plan</Button></DialogTrigger>
+            <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) { setEditId(null); setForm({ name: "", description: "", duration_days: 30, price: 0 }); } }}>
+              <DialogTrigger asChild><Button className="volt-glow" onClick={() => setEditId(null)}><Plus className="w-4 h-4 mr-1" /> New Plan</Button></DialogTrigger>
               <DialogContent>
-                <DialogHeader><DialogTitle>New Plan</DialogTitle></DialogHeader>
+                <DialogHeader><DialogTitle>{editId ? "Edit Plan" : "New Plan"}</DialogTitle></DialogHeader>
                 <div className="space-y-3">
                   <div><Label>Name</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
                   <div><Label>Description</Label><Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
@@ -99,7 +128,7 @@ function Memberships() {
                     <div><Label>Price</Label><Input type="number" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: +e.target.value })} /></div>
                   </div>
                 </div>
-                <DialogFooter><Button className="volt-glow" onClick={() => createPlan.mutate()}>Create</Button></DialogFooter>
+                <DialogFooter><Button className="volt-glow" onClick={() => savePlan.mutate()}>{editId ? "Save" : "Create"}</Button></DialogFooter>
               </DialogContent>
             </Dialog>
           </div>
@@ -115,9 +144,19 @@ function Memberships() {
                 </div>
                 <div className="mt-3 text-3xl font-bold text-primary">{currency(p.price)}</div>
                 <div className="text-xs text-muted-foreground">{p.duration_days} days</div>
-                <Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => togglePlan.mutate({ id: p.id, active: p.active })}>
-                  {p.active ? "Deactivate" : "Activate"}
-                </Button>
+                <div className="flex gap-2 mt-3">
+                  <Button variant="outline" size="sm" className="flex-1" onClick={() => togglePlan.mutate({ id: p.id, active: p.active })}>
+                    {p.active ? "Deactivate" : "Activate"}
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => {
+                    setEditId(p.id);
+                    setForm({ name: p.name, description: p.description ?? "", duration_days: p.duration_days, price: Number(p.price) });
+                    setOpen(true);
+                  }}><Pencil className="w-3 h-3" /></Button>
+                  <Button variant="destructive" size="sm" onClick={() => confirm(`Delete "${p.name}"?`) && deletePlan.mutate(p.id)}>
+                    <Trash2 className="w-3 h-3" />
+                  </Button>
+                </div>
               </Card>
             ))}
           </div>

@@ -1,3 +1,29 @@
+
+## Environment variables (local install)
+
+Copy `.env.local.example` → `.env` before running `bun dev`:
+
+```
+VITE_SUPABASE_URL=http://127.0.0.1:54321
+VITE_SUPABASE_PUBLISHABLE_KEY=<anon key printed by `supabase start`>
+VITE_SUPABASE_PROJECT_ID=local
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_PUBLISHABLE_KEY=<anon key printed by `supabase start`>
+```
+
+After `supabase start`, no request leaves your machine — the app talks only
+to `127.0.0.1:54321`. Disconnecting the internet will not affect anything.
+
+## Owner account (single-user)
+
+Public sign-up is disabled server-side. Seed the single owner locally after
+`supabase start`:
+
+```bash
+supabase auth signup --email owner@volt.local --password 'ChangeMe!123'
+```
+
+Then sign in at `/auth`. Change the password anytime under **Settings**.
 # VOLT Gym Management ERP
 
 A production-ready gym management system: members, QR attendance, memberships, payments (with receipts), inventory / POS, trainers, reports (PDF/Excel), notifications, role-based staff access (admin / receptionist / trainer).
